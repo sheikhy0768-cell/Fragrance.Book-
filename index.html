@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172554">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Fragrance Book</title>
+<style>
+:root{--navy:#172554;--blue:#2563eb;--bg:#f3f6fb;--green:#15803d;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:#172033}
+header{background:var(--navy);color:white;padding:18px 16px}header h1{margin:0;font-size:23px}header p{margin:5px 0 0;color:#dbeafe;font-size:13px}
+main{max-width:850px;margin:auto;padding:14px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}
+button,.tab{border:0;border-radius:9px;padding:11px 13px;background:#e2e8f0;color:#172033;font-weight:700;cursor:pointer}
+.tab.active,button.primary{background:var(--blue);color:white}button.danger{background:#fee2e2;color:#991b1b}
+.panel,.stat{background:white;border-radius:13px;padding:14px;margin-bottom:13px;box-shadow:0 2px 9px #0f172a0b}
+h2{font-size:18px;margin:0 0 12px}label{display:block;font-size:13px;font-weight:700;margin:10px 0 5px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;background:white}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat small{color:#64748b}.stat strong{display:block;font-size:21px;margin-top:5px}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.item{border-top:1px solid #e2e8f0;padding:11px 0}.item:first-child{border-top:0}
+.item strong{display:block}.muted{color:#64748b;font-size:13px}.amount{font-weight:700}
+.hidden{display:none}.notice{font-size:12px;color:#64748b;line-height:1.5}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>Fragrance Book</h1><p>Perfume business daily accounts</p></header>
+<main>
+<div class="stats">
+ <div class="stat"><small>Total sales</small><strong id="totalSales">Rs 0</strong></div>
+ <div class="stat"><small>Cash received</small><strong id="cashReceived">Rs 0</strong></div>
+ <div class="stat"><small>Outstanding credit</small><strong id="creditDue">Rs 0</strong></div>
+ <div class="stat"><small>Net cash profit</small><strong id="netProfit">Rs 0</strong></div>
+</div>
+<nav class="tabs">
+<button class="tab active" data-tab="sale">Add sale</button>
+<button class="tab" data-tab="credit">Credit / Udhaar</button>
+<button class="tab" data-tab="expense">Expenses</button>
+<button class="tab" data-tab="records">Records</button>
+<button class="tab" data-tab="backup">Backup</button>
+</nav>
+<section id="sale" class="panel">
+<h2>Add sale</h2>
+<form id="saleForm">
+<div class="grid">
+<div><label>Date</label><input id="saleDate" type="date" required></div>
+<div><label>Customer name</label><input id="customer" placeholder="Customer name"></div>
+<div><label>Perfume name</label><input id="perfume" placeholder="Perfume sold" required></div>
+<div><label>Quantity</label><input id="qty" type="number" min="1" value="1" required></div>
+<div><label>Total sale amount (Rs)</label><input id="saleAmount" type="number" min="0" step="0.01" required></div>
+<div><label>Product cost (Rs)</label><input id="saleCost" type="number" min="0" step="0.01" value="0" required></div>
+<div><label>Received now (Rs)</label><input id="received" type="number" min="0" step="0.01" value="0" required></div>
+</div>
+<div class="actions"><button class="primary" type="submit">Save sale</button></div>
+<p class="notice">Profit is calculated from sale amount minus product cost. Unpaid amount stays in credit and is not counted as cash received.</p>
+</form>
+</section>
+<section id="credit" class="panel hidden">
+<h2>Credit / Udhaar payments</h2>
+<form id="paymentForm">
+<label>Select customer / credit sale</label><select id="creditSale" required></select>
+<label>Payment received (Rs)</label><input id="paymentAmount" type="number" min="0.01" step="0.01" required>
+<label>Date</label><input id="paymentDate" type="date" required>
+<div class="actions"><button class="primary">Record payment</button></div>
+</form>
+<div id="creditList"></div>
+</section>
+<section id="expense" class="panel hidden">
+<h2>Add expense</h2>
+<form id="expenseForm">
+<div class="grid"><div><label>Date</label><input id="expenseDate" type="date" required></div><div><label>Expense title</label><input id="expenseTitle" placeholder="Rent, delivery, etc." required></div><div><label>Amount (Rs)</label><input id="expenseAmount" type="number" min="0.01" step="0.01" required></div></div>
+<div class="actions"><button class="primary">Save expense</button></div>
+</form><div id="expenseList"></div>
+</section>
+<section id="records" class="panel hidden">
+<h2>All records</h2><div id="recordsList"></div>
+</section>
+<section id="backup" class="panel hidden">
+<h2>Backup & export</h2>
+<p>Save a backup regularly. Your records are stored only in this browser on this device.</p>
+<div class="actions"><button class="primary" id="backupBtn">Download backup (JSON)</button><button id="csvBtn">Export sales (CSV)</button><button class="danger" id="restoreBtn">Restore backup</button><input id="restoreFile" type="file" accept="application/json" class="hidden"></div>
+<p class="notice">Important: clearing browser data or uninstalling/resetting the browser can erase records. Keep a backup file somewhere safe. This app does not sync between phones.</p>
+</section>
+</main>
+<script>
+const KEY='fragranceBookDataV1';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"sales":[],"expenses":[]}');
+const $=id=>document.getElementById(id), money=n=>'Rs '+(Number(n)||0).toLocaleString('en-PK',{maximumFractionDigits:2});
+const today=new Date().toISOString().slice(0,10);
+['saleDate','paymentDate','expenseDate'].forEach(id=>$(id).value=today);
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
+function due(s){return Math.max(0,Number(s.amount)-Number(s.received||0))}
+function render(){
+ let sales=db.sales||[], expenses=db.expenses||[];
+ let total=sales.reduce((a,s)=>a+Number(s.amount),0), cash=sales.reduce((a,s)=>a+Number(s.received||0),0);
+ let cost=sales.reduce((a,s)=>a+Number(s.cost||0),0), exp=expenses.reduce((a,e)=>a+Number(e.amount),0);
+ $('totalSales').textContent=money(total);$('cashReceived').textContent=money(cash);
+ $('creditDue').textContent=money(sales.reduce((a,s)=>a+due(s),0));
+ $('netProfit').textContent=money(cash-cost-exp);
+ $('creditSale').innerHTML='<option value="">Choose outstanding sale</option>'+sales.filter(s=>due(s)>0).map(s=>`<option value="${s.id}">${esc(s.customer||'Customer')} — ${esc(s.perfume)} — Due ${money(due(s))}</option>`).join('');
+ $('creditList').innerHTML='<h3>Outstanding balances</h3>'+sales.filter(s=>due(s)>0).map(s=>`<div class="item"><strong>${esc(s.customer||'Customer')} · ${esc(s.perfume)}</strong><span class="muted">${s.date} · Due ${money(due(s))}</span></div>`).join('')||'<p class="muted">No outstanding credit.</p>';
+ $('expenseList').innerHTML=expenses.slice().reverse().map(e=>`<div class="item"><strong>${esc(e.title)} — ${money(e.amount)}</strong><span class="muted">${e.date}</span> <button class="danger" onclick="deleteExpense('${e.id}')">Delete</button></div>`).join('');
+ $('recordsList').innerHTML=sales.slice().reverse().map(s=>`<div class="item"><strong>${esc(s.perfume)} · ${money(s.amount)}</strong><span class="muted">${esc(s.customer||'No customer')} · ${s.date} · Received ${money(s.received)} · Due ${money(due(s))} · Profit ${money(Number(s.amount)-Number(s.cost))}</span><div class="actions"><button onclick="editSale('${s.id}')">Edit</button><button class="danger" onclick="deleteSale('${s.id}')">Delete</button></div></div>`).join('')||'<p class="muted">No sales yet.</p>';
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('main section').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab))}));
+$('saleForm').addEventListener('submit',e=>{e.preventDefault();let amount=+$('saleAmount').value,received=+$('received').value,cost=+$('saleCost').value;if(received>amount)return alert('Received amount cannot be more than sale amount.');db.sales.push({id:crypto.randomUUID(),date:$('saleDate').value,customer:$('customer').value,perfume:$('perfume').value,qty:+$('qty').value,amount,cost,received});e.target.reset();$('saleDate').value=today;$('qty').value=1;$('saleCost').value=0;$('received').value=0;save();alert('Sale saved')});
+$('paymentForm').addEventListener('submit',e=>{e.preventDefault();let s=db.sales.find(x=>x.id===$('creditSale').value),amt=+$('paymentAmount').value;if(!s)return;if(amt>due(s))return alert('Payment is greater than outstanding balance.');s.received=Number(s.received||0)+amt;(s.payments||(s.payments=[])).push({amount:amt,date:$('paymentDate').value});e.target.reset();$('paymentDate').value=today;save();alert('Payment recorded')});
+$('expenseForm').addEventListener('submit',e=>{e.preventDefault();db.expenses.push({id:crypto.randomUUID(),date:$('expenseDate').value,title:$('expenseTitle').value,amount:+$('expenseAmount').value});e.target.reset();$('expenseDate').value=today;save();alert('Expense saved')});
+window.deleteSale=id=>{if(confirm('Delete this sale?')){db.sales=db.sales.filter(s=>s.id!==id);save()}};
+window.deleteExpense=id=>{if(confirm('Delete this expense?')){db.expenses=db.expenses.filter(s=>s.id!==id);save()}};
+window.editSale=id=>{let s=db.sales.find(x=>x.id===id);if(!s)return;let a=prompt('Sale amount (Rs)',s.amount);if(a===null)return;let c=prompt('Product cost (Rs)',s.cost);if(c===null)return;let r=prompt('Received amount (Rs)',s.received);if(r===null)return;if(+r>+a||[a,c,r].some(x=>!Number.isFinite(+x)||+x<0))return alert('Invalid values');s.amount=+a;s.cost=+c;s.received=+r;save()};
+$('backupBtn').onclick=()=>download('fragrance-book-backup.json',JSON.stringify(db,null,2),'application/json');
+$('csvBtn').onclick=()=>{let rows=[['Date','Customer','Perfume','Quantity','Sale','Cost','Received','Due'],...db.sales.map(s=>[s.date,s.customer,s.perfume,s.qty,s.amount,s.cost,s.received,due(s)])];download('fragrance-book-sales.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'),'text/csv')};
+function download(name,data,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+$('restoreBtn').onclick=()=>$('restoreFile').click();
+$('restoreFile').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.sales)||!Array.isArray(x.expenses))throw 0;if(confirm('Replace current records with this backup?')){db=x;save();alert('Backup restored')}}catch{alert('Invalid backup file')}e.target.value=''};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+render();
+</script>
+</body></html>
